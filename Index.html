@@ -1,0 +1,1021 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FleetCommand TMS</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+<!-- ═══════════════════════════════════════
+     FIREBASE — Replace with YOUR config
+     Firebase Console → Project Settings → Your Apps → Web app
+════════════════════════════════════════ -->
+<script type="module">
+import { initializeApp }                                from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, signOut,
+         onAuthStateChanged }                           from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import { getFirestore, collection, addDoc, getDocs,
+         updateDoc, deleteDoc, doc, query, where,
+         orderBy, onSnapshot, serverTimestamp }         from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey:            "AIzaSyDzvit-kldPUx6eOmx6VQ3hKslaFuG5kGw",
+  authDomain:        "g-disptach.firebaseapp.com",
+  projectId:         "g-disptach",
+  storageBucket:     "g-disptach.firebasestorage.app",
+  messagingSenderId: "82726951581",
+  appId:             "1:82726951581:web:4cfbb5b2ad59e153819274"
+};
+
+const app  = initializeApp(firebaseConfig);
+window._auth = getAuth(app);
+window._db   = getFirestore(app);
+window._fb   = { signInWithEmailAndPassword, signOut, onAuthStateChanged,
+                 collection, addDoc, getDocs, updateDoc, deleteDoc, doc,
+                 query, where, orderBy, onSnapshot, serverTimestamp };
+</script>
+
+<style>
+:root{
+  --bg:#080b12; --bg2:#0d1120; --bg3:#111827;
+  --panel:#151d2e; --panel2:#1a2338;
+  --border:#1e2b42; --border2:#263350;
+  --accent:#4f8ef7; --a2:#7aabff;
+  --green:#0fd47e; --yellow:#fbbf24; --red:#f45f5f;
+  --purple:#b67fff; --cyan:#22d3ee; --orange:#fb923c;
+  --text:#dde4f0; --text2:#8494b3; --text3:#485470;
+  --syne:'Syne',sans-serif; --mono:'IBM Plex Mono',monospace; --r:10px;
+}
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{font-family:var(--syne);background:var(--bg);color:var(--text)}
+
+/* LOADING */
+#loading{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:14px;z-index:9999}
+#loading .sp{width:36px;height:36px;border:3px solid var(--border2);border-top-color:var(--accent);
+  border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#loading p{font-family:var(--mono);font-size:12px;color:var(--text3)}
+
+/* LOGIN */
+#lp{min-height:100vh;display:none;align-items:center;justify-content:center;
+  background:var(--bg);position:relative;overflow:hidden}
+#lp::before{content:'';position:absolute;width:700px;height:700px;
+  background:radial-gradient(circle,rgba(79,142,247,.06) 0%,transparent 70%);
+  top:-150px;left:50%;transform:translateX(-50%);pointer-events:none}
+.lc{background:var(--panel);border:1px solid var(--border2);border-radius:18px;
+  padding:52px 48px;width:420px;box-shadow:0 50px 120px rgba(0,0,0,.7);position:relative;z-index:1}
+.lb-brand{text-align:center;margin-bottom:40px}
+.li{width:60px;height:60px;background:linear-gradient(135deg,var(--accent),#2563eb);
+  border-radius:16px;display:inline-flex;align-items:center;justify-content:center;
+  font-size:28px;margin-bottom:16px;box-shadow:0 10px 28px rgba(79,142,247,.35)}
+.ln{font-size:24px;font-weight:800;letter-spacing:-.5px}
+.lt{font-family:var(--mono);font-size:10px;color:var(--text3);letter-spacing:2px;margin-top:4px}
+.lf{display:flex;flex-direction:column;gap:7px;margin-bottom:16px}
+.lf label{font-family:var(--mono);font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:1px}
+.lf input{background:var(--bg3);border:1px solid var(--border2);color:var(--text);
+  padding:13px 15px;border-radius:9px;font-family:var(--syne);font-size:14px;outline:none;transition:border-color .2s}
+.lf input:focus{border-color:var(--accent)}
+.blg{width:100%;padding:14px;background:var(--accent);color:#fff;border:none;border-radius:9px;
+  font-family:var(--syne);font-size:15px;font-weight:700;cursor:pointer;transition:all .2s;margin-top:8px}
+.blg:hover{background:#3a7be8;transform:translateY(-1px);box-shadow:0 10px 24px rgba(79,142,247,.35)}
+.le{background:rgba(244,95,95,.1);border:1px solid rgba(244,95,95,.25);color:var(--red);
+  padding:11px 14px;border-radius:8px;font-size:13px;margin-top:12px;display:none;font-family:var(--mono)}
+
+/* APP */
+#app{display:none;min-height:100vh;flex-direction:column}
+#app.show{display:flex}
+
+/* TOPBAR */
+.tb{height:58px;background:var(--bg2);border-bottom:1px solid var(--border);
+  display:flex;align-items:center;padding:0 22px;gap:14px;position:sticky;top:0;z-index:200;flex-shrink:0}
+.tb-brand{display:flex;align-items:center;gap:10px;margin-right:6px}
+.tb-ic{width:34px;height:34px;background:var(--accent);border-radius:8px;
+  display:flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0}
+.tb-nm{font-size:15px;font-weight:800;letter-spacing:-.3px}
+.tb-div{width:1px;height:26px;background:var(--border);flex-shrink:0}
+.tb-nav{display:flex;gap:2px}
+.tni{padding:7px 13px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer;
+  color:var(--text2);transition:all .15s;white-space:nowrap;border:1px solid transparent}
+.tni:hover{color:var(--text);background:var(--panel)}
+.tni.on{color:var(--a2);background:rgba(79,142,247,.1);border-color:rgba(79,142,247,.2)}
+.tb-r{margin-left:auto;display:flex;align-items:center;gap:12px}
+.av{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;
+  justify-content:center;font-size:12px;font-weight:700;color:#fff;flex-shrink:0}
+.tb-un{font-size:13px;font-weight:600}
+.tb-ur{font-size:10px;color:var(--text3);font-family:var(--mono)}
+.b-out{background:transparent;border:1px solid var(--border2);color:var(--text3);
+  padding:6px 12px;border-radius:7px;font-family:var(--syne);font-size:12px;cursor:pointer;transition:all .15s}
+.b-out:hover{border-color:var(--red);color:var(--red)}
+
+/* MAIN */
+.main{flex:1;padding:24px 28px;max-width:1700px;margin:0 auto;width:100%}
+
+/* PAGE HEADER */
+.ph{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:24px;gap:16px;flex-wrap:wrap}
+.ph-t{font-size:22px;font-weight:800;letter-spacing:-.5px}
+.ph-s{font-size:12px;color:var(--text3);font-family:var(--mono);margin-top:3px}
+.ph-a{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+
+/* BUTTONS */
+.btn{display:inline-flex;align-items:center;gap:7px;padding:9px 16px;border-radius:8px;
+  font-family:var(--syne);font-size:13px;font-weight:600;cursor:pointer;border:none;transition:all .15s;white-space:nowrap}
+.btn-p{background:var(--accent);color:#fff}.btn-p:hover{background:#3a7be8}
+.btn-g{background:transparent;color:var(--text2);border:1px solid var(--border2)}.btn-g:hover{background:var(--panel);color:var(--text)}
+.btn-sm{padding:5px 11px;font-size:12px}
+.btn-d{background:rgba(244,95,95,.1);color:var(--red);border:1px solid rgba(244,95,95,.2)}.btn-d:hover{background:rgba(244,95,95,.18)}
+
+/* KPI CARDS */
+.kr{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:24px}
+.kc{background:var(--panel);border:1px solid var(--border);border-radius:var(--r);padding:18px;position:relative;overflow:hidden}
+.kc::after{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:var(--accent)}
+.kc.g::after{background:var(--green)}.kc.y::after{background:var(--yellow)}
+.kc.p::after{background:var(--purple)}.kc.o::after{background:var(--orange)}
+.kl{font-size:10px;color:var(--text3);font-family:var(--mono);text-transform:uppercase;letter-spacing:.8px;margin-bottom:10px}
+.kv{font-size:28px;font-weight:800;font-family:var(--mono);letter-spacing:-1px;color:var(--text);line-height:1}
+.kh{font-size:11px;color:var(--text3);font-family:var(--mono);margin-top:6px}
+
+/* TABLE CARD */
+.tc{background:var(--panel);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;margin-bottom:20px}
+.tc-top{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.tc-title{font-size:14px;font-weight:700}
+.inp{background:var(--bg3);border:1px solid var(--border2);color:var(--text);padding:7px 12px;
+  border-radius:7px;font-family:var(--syne);font-size:12px;outline:none;transition:border-color .15s}
+.inp:focus{border-color:var(--accent)}
+.sel{background:var(--bg3);border:1px solid var(--border2);color:var(--text2);padding:7px 10px;
+  border-radius:7px;font-family:var(--mono);font-size:11px;outline:none;cursor:pointer}
+.mla{margin-left:auto}
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:1000px}
+thead th{padding:10px 13px;text-align:left;font-size:10px;font-family:var(--mono);color:var(--text3);
+  text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid var(--border);background:var(--bg3);white-space:nowrap}
+tbody tr{border-bottom:1px solid var(--border);transition:background .1s;cursor:pointer}
+tbody tr:hover{background:rgba(255,255,255,.025)}
+tbody tr:last-child{border-bottom:none}
+td{padding:10px 13px;color:var(--text2);font-size:12.5px;white-space:nowrap}
+td.bold{color:var(--text);font-weight:700;font-family:var(--mono)}
+
+/* STATUS PILLS */
+.pill{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:20px;
+  font-size:10px;font-family:var(--mono);font-weight:600;letter-spacing:.3px}
+.pill::before{content:'';width:5px;height:5px;border-radius:50%;background:currentColor}
+.pill.assigned{background:rgba(79,142,247,.12);color:var(--a2)}
+.pill.picked{background:rgba(251,191,36,.12);color:var(--yellow)}
+.pill.delivered{background:rgba(15,212,126,.12);color:var(--green)}
+.pill.invoiced{background:rgba(182,127,255,.12);color:var(--purple)}
+
+.pb{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:6px;
+  font-size:11px;font-family:var(--mono);font-weight:600;cursor:pointer;transition:all .15s;border:none}
+.pb.paid{background:rgba(15,212,126,.12);color:var(--green)}
+.pb.unpaid{background:rgba(244,95,95,.12);color:var(--red)}
+.pb:hover{opacity:.8}
+
+.ft{display:inline-block;padding:2px 7px;border-radius:4px;font-size:10px;font-family:var(--mono)}
+.ft.yes{background:rgba(15,212,126,.1);color:var(--green)}
+.ft.no{background:rgba(244,95,95,.1);color:var(--red)}
+
+.nc{max-width:160px;overflow:hidden;text-overflow:ellipsis;font-size:11px;color:var(--text3)}
+.ab{display:flex;gap:5px}
+
+/* TABS */
+.tabs{display:flex;gap:2px;background:var(--bg3);padding:3px;border-radius:9px;
+  border:1px solid var(--border);width:fit-content;margin-bottom:20px}
+.tab{padding:8px 18px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer;color:var(--text3);transition:all .15s}
+.tab:hover{color:var(--text2)}
+.tab.on{background:var(--panel2);color:var(--text);box-shadow:0 2px 6px rgba(0,0,0,.3)}
+.cp{display:inline-block;background:var(--accent);color:#fff;font-size:10px;
+  font-family:var(--mono);padding:1px 6px;border-radius:10px;margin-left:5px;font-weight:700}
+.cp.g{background:var(--green)}
+
+/* MODAL */
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.78);backdrop-filter:blur(6px);
+  z-index:500;display:none;align-items:center;justify-content:center;padding:20px}
+.ov.open{display:flex}
+.modal{background:var(--bg2);border:1px solid var(--border2);border-radius:14px;
+  width:820px;max-width:100%;max-height:92vh;overflow-y:auto;
+  box-shadow:0 40px 100px rgba(0,0,0,.7);animation:mIn .2s ease}
+.modal.sm{width:500px}.modal.xs{width:420px}
+@keyframes mIn{from{opacity:0;transform:scale(.95) translateY(-12px)}to{opacity:1;transform:scale(1) translateY(0)}}
+.mhd{padding:20px 22px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.mhd-t{font-size:16px;font-weight:800}
+.mcl{width:32px;height:32px;background:var(--panel);border:1px solid var(--border);border-radius:7px;
+  cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:18px;color:var(--text2);transition:all .15s}
+.mcl:hover{background:var(--panel2);color:var(--text)}
+.mbd{padding:22px}
+.mft{padding:16px 22px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:10px}
+
+/* FORM */
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.full{grid-column:1/-1}
+.sep{grid-column:1/-1;border-top:1px solid var(--border);margin:4px 0}
+.stl{grid-column:1/-1;font-size:10px;font-family:var(--mono);color:var(--text3);text-transform:uppercase;letter-spacing:1px;padding-top:2px}
+.fg{display:flex;flex-direction:column;gap:7px}
+.fg label{font-size:10px;font-family:var(--mono);color:var(--text3);text-transform:uppercase;letter-spacing:.8px}
+.fg input,.fg select,.fg textarea{background:var(--panel);border:1px solid var(--border2);color:var(--text);
+  padding:10px 13px;border-radius:8px;font-family:var(--syne);font-size:13px;outline:none;transition:border-color .15s;width:100%}
+.fg input:focus,.fg select:focus,.fg textarea:focus{border-color:var(--accent)}
+.fg textarea{resize:vertical;min-height:78px}
+.fg input[readonly]{color:var(--a2);background:rgba(79,142,247,.06)}
+.trow{display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--border2);border-radius:8px;padding:11px 14px}
+.trow-l{flex:1;font-size:13px;color:var(--text2)}
+.sw{width:38px;height:21px;background:var(--border2);border-radius:11px;cursor:pointer;position:relative;transition:background .2s;flex-shrink:0}
+.sw.on{background:var(--green)}
+.sw::after{content:'';position:absolute;top:2px;left:2px;width:17px;height:17px;background:#fff;border-radius:50%;transition:left .2s}
+.sw.on::after{left:19px}
+
+/* LEADERBOARD */
+.lb{background:var(--panel);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;margin-bottom:20px}
+.lb-hd{padding:14px 18px;border-bottom:1px solid var(--border);font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:space-between}
+.lb-th,.lb-row{display:grid;grid-template-columns:44px 1fr 80px 120px 110px 120px 130px;padding:11px 18px;gap:10px;align-items:center}
+.lb-th{background:var(--bg3);border-bottom:1px solid var(--border);font-size:10px;font-family:var(--mono);color:var(--text3);text-transform:uppercase;letter-spacing:.5px}
+.lb-row{border-bottom:1px solid var(--border);transition:background .1s}
+.lb-row:last-child{border-bottom:none}
+.lb-row:hover{background:rgba(255,255,255,.02)}
+.lb-row.r1{background:rgba(251,191,36,.03);border-left:3px solid var(--yellow)}
+.lb-row.r2{border-left:3px solid #94a3b8}
+.lb-row.r3{border-left:3px solid #cd7f32}
+.rk{font-family:var(--mono);font-size:16px;font-weight:800;padding-left:4px}
+.rk.g1{color:var(--yellow)}.rk.g2{color:#94a3b8}.rk.g3{color:#cd7f32}
+.lb-n{font-size:14px;font-weight:700;color:var(--text)}
+.lb-c{font-size:10px;color:var(--text3);font-family:var(--mono)}
+.lbm{font-family:var(--mono);font-size:13px;color:var(--text2)}
+.lbm.hi{color:var(--a2);font-weight:600}.lbm.gn{color:var(--green);font-weight:600}
+.bw{background:var(--bg3);height:4px;border-radius:2px;margin-top:5px;overflow:hidden}
+.bf{height:100%;border-radius:2px;transition:width .6s ease}
+.bonus{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:20px;font-size:10px;font-family:var(--mono);font-weight:600}
+.bonus.win{background:rgba(251,191,36,.12);color:var(--yellow);border:1px solid rgba(251,191,36,.25)}
+.bonus.eff{background:rgba(15,212,126,.1);color:var(--green);border:1px solid rgba(15,212,126,.2)}
+.bonus.none{background:rgba(72,84,112,.1);color:var(--text3);border:1px solid var(--border)}
+
+/* OWNER */
+.cog{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:24px}
+.coc{background:var(--panel);border:1px solid var(--border);border-radius:var(--r);padding:18px;border-left:3px solid var(--accent)}
+.con{font-size:14px;font-weight:700;margin-bottom:12px}
+.cos{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cos-i{background:var(--bg3);border-radius:7px;padding:10px}
+.cos-l{font-size:10px;color:var(--text3);font-family:var(--mono);margin-bottom:3px}
+.cos-v{font-size:17px;font-weight:800;font-family:var(--mono);color:var(--text)}
+
+/* ADMIN */
+.ag{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.ac{background:var(--panel);border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
+.ach{padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.act{font-size:14px;font-weight:700}
+.ur{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--border);transition:background .1s}
+.ur:last-child{border-bottom:none}
+.ur:hover{background:rgba(255,255,255,.02)}
+.ua{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff;flex-shrink:0}
+.un{font-size:13px;font-weight:600;color:var(--text)}
+.ue{font-size:11px;color:var(--text3);font-family:var(--mono)}
+.rt{margin-left:auto;padding:3px 9px;border-radius:4px;font-size:10px;font-family:var(--mono);font-weight:600}
+.rt.dispatcher{background:rgba(79,142,247,.1);color:var(--a2)}
+.rt.accounting{background:rgba(182,127,255,.1);color:var(--purple)}
+.rt.owner{background:rgba(251,191,36,.1);color:var(--yellow)}
+.rt.admin{background:rgba(244,95,95,.1);color:var(--red)}
+.rt.manager{background:rgba(15,212,126,.1);color:var(--green)}
+
+/* ACC COMMENT */
+.ai{background:var(--panel);border:1px solid var(--border2);color:var(--text);
+  padding:6px 10px;border-radius:6px;font-family:var(--syne);font-size:12px;outline:none;
+  width:100%;min-width:160px;transition:border-color .15s}
+.ai:focus{border-color:var(--accent)}
+
+/* DETAIL */
+.dg{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.di .dl{font-size:10px;font-family:var(--mono);color:var(--text3);text-transform:uppercase;letter-spacing:.8px;margin-bottom:5px}
+.di .dv{font-size:14px;color:var(--text)}
+.cb{background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:11px 14px;font-size:13px;color:var(--text2);font-style:italic;margin-top:14px}
+.cb.acc{border-color:var(--purple);color:var(--purple)}
+
+/* NOTIF */
+.nf{position:fixed;bottom:22px;right:22px;background:var(--panel2);border:1px solid var(--border2);
+  border-radius:10px;padding:13px 18px;font-size:13px;z-index:9999;
+  box-shadow:0 10px 32px rgba(0,0,0,.5);animation:nIn .3s ease;max-width:320px;display:flex;align-items:center;gap:10px}
+@keyframes nIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.nf.ok{border-left:3px solid var(--green)}.nf.err{border-left:3px solid var(--red)}.nf.inf{border-left:3px solid var(--accent)}
+
+/* EMPTY */
+.em{text-align:center;padding:56px 20px;color:var(--text3)}
+.em .e{font-size:38px;margin-bottom:10px}.em p{font-size:13px}
+.hidden{display:none!important}
+
+/* AVATAR COLORS */
+.c0{background:#4f8ef7}.c1{background:#0fd47e}.c2{background:#fbbf24}
+.c3{background:#b67fff}.c4{background:#f45f5f}.c5{background:#22d3ee}
+.c6{background:#fb923c}.c7{background:#a3e635}
+
+@media(max-width:900px){
+  .kr{grid-template-columns:1fr 1fr}
+  .cog{grid-template-columns:1fr}
+  .ag{grid-template-columns:1fr}
+  .lb-th,.lb-row{grid-template-columns:36px 1fr 70px 100px 90px}
+  .lb-th>*:nth-child(6),.lb-row>*:nth-child(6),
+  .lb-th>*:nth-child(7),.lb-row>*:nth-child(7){display:none}
+}
+</style>
+</head>
+<body>
+
+<div id="loading"><div class="sp"></div><p>Loading FleetCommand…</p></div>
+
+<!-- LOGIN -->
+<div id="lp">
+  <div class="lc">
+    <div class="lb-brand">
+      <div class="li">🚛</div>
+      <div class="ln">FleetCommand</div>
+      <div class="lt">TRANSPORT MANAGEMENT SYSTEM</div>
+    </div>
+    <div class="lf"><label>Email Address</label>
+      <input type="email" id="li-e" placeholder="user@yourcompany.com" autocomplete="email"></div>
+    <div class="lf"><label>Password</label>
+      <input type="password" id="li-p" placeholder="••••••••" autocomplete="current-password"></div>
+    <button class="blg" onclick="doLogin()">Sign In →</button>
+    <div class="le" id="li-err"></div>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="app">
+  <header class="tb">
+    <div class="tb-brand">
+      <div class="tb-ic">🚛</div>
+      <div class="tb-nm">FleetCommand</div>
+    </div>
+    <div class="tb-div"></div>
+    <nav class="tb-nav" id="tb-nav"></nav>
+    <div class="tb-r">
+      <div style="display:flex;align-items:center;gap:8px">
+        <div class="av c0" id="tb-av">?</div>
+        <div><div class="tb-un" id="tb-un">—</div><div class="tb-ur" id="tb-ur">—</div></div>
+      </div>
+      <button class="b-out" onclick="doLogout()">Sign Out</button>
+    </div>
+  </header>
+
+  <div class="main">
+
+    <!-- DISPATCHER -->
+    <div id="pg-dispatcher" class="hidden">
+      <div class="ph">
+        <div><div class="ph-t">My Loads</div><div class="ph-s" id="d-wlbl">—</div></div>
+        <div class="ph-a">
+          <input type="week" id="d-week" class="inp" onchange="renderD()">
+          <button class="btn btn-p" onclick="openLoadModal()">＋ Add Load</button>
+        </div>
+      </div>
+      <div class="kr">
+        <div class="kc"  ><div class="kl">Total Loads</div><div class="kv" id="dk-l">0</div><div class="kh">this week</div></div>
+        <div class="kc g"><div class="kl">Gross Revenue</div><div class="kv" id="dk-g">$0</div><div class="kh">total rate</div></div>
+        <div class="kc y"><div class="kl">Avg Rate / Mile</div><div class="kv" id="dk-r">$0.00</div><div class="kh">efficiency</div></div>
+        <div class="kc p"><div class="kl">Total Miles</div><div class="kv" id="dk-m">0</div><div class="kh">this week</div></div>
+      </div>
+      <div class="tc">
+        <div class="tc-top">
+          <div class="tc-title">Load Board</div>
+          <input class="inp" placeholder="Search order, broker…" oninput="dSrch=this.value;renderD()" style="width:200px">
+          <select class="sel" onchange="dStF=this.value;renderD()">
+            <option value="">All Statuses</option>
+            <option>Assigned</option><option>Picked Up</option><option>Delivered</option><option>Invoiced</option>
+          </select>
+          <div class="mla" style="font-size:11px;font-family:var(--mono);color:var(--text3)" id="d-cnt">0 loads</div>
+        </div>
+        <div class="tw"><table>
+          <thead><tr>
+            <th>ORDER ID</th><th>ORIGIN → DEST</th><th>DRIVER</th><th>BROKER</th>
+            <th>MILES</th><th>RATE</th><th>$/MILE</th><th>PAY METHOD</th>
+            <th>BROKER FEE</th><th>STATUS</th><th>PAID</th><th>DATE</th><th>NOTES</th><th>ACTIONS</th>
+          </tr></thead>
+          <tbody id="d-tb"></tbody>
+        </table></div>
+      </div>
+    </div>
+
+    <!-- ACCOUNTING -->
+    <div id="pg-accounting" class="hidden">
+      <div class="ph">
+        <div><div class="ph-t">Accounting</div><div class="ph-s">Mark payments · Add comments · Track invoices</div></div>
+        <div class="ph-a">
+          <select class="sel" id="acc-df" onchange="renderAcc()"><option value="">All Dispatchers</option></select>
+          <input type="week" id="acc-week" class="inp" onchange="renderAcc()">
+        </div>
+      </div>
+      <div class="tabs">
+        <div class="tab on" onclick="setAccTab('pending',this)">Pending Payment <span class="cp" id="acc-np">0</span></div>
+        <div class="tab"    onclick="setAccTab('paid',this)">Paid ✓ <span class="cp g" id="acc-pp">0</span></div>
+        <div class="tab"    onclick="setAccTab('all',this)">All Loads</div>
+      </div>
+      <div class="tc">
+        <div class="tc-top">
+          <div class="tc-title" id="acc-tt">Pending Payment</div>
+          <input class="inp" placeholder="Search…" oninput="accSrch=this.value;renderAcc()" style="width:180px">
+          <div class="mla" style="font-size:11px;font-family:var(--mono);color:var(--text3)" id="acc-cnt">0 loads</div>
+        </div>
+        <div class="tw"><table>
+          <thead><tr>
+            <th>ORDER ID</th><th>DISPATCHER</th><th>DRIVER</th><th>ORIGIN → DEST</th>
+            <th>BROKER</th><th>RATE</th><th>$/MILE</th><th>PAY METHOD</th>
+            <th>BROKER FEE</th><th>STATUS</th><th>PAID</th><th>DATE</th><th>ACC. COMMENT</th>
+          </tr></thead>
+          <tbody id="acc-tb"></tbody>
+        </table></div>
+      </div>
+    </div>
+
+    <!-- KPI -->
+    <div id="pg-kpi" class="hidden">
+      <div class="ph">
+        <div><div class="ph-t">KPI Leaderboard</div><div class="ph-s">Weekly dispatcher performance</div></div>
+        <input type="week" id="kpi-week" class="inp" onchange="renderKPI()">
+      </div>
+      <div class="kr">
+        <div class="kc"  ><div class="kl">Team Loads</div><div class="kv" id="kk-l">0</div></div>
+        <div class="kc g"><div class="kl">Team Gross</div><div class="kv" id="kk-g">$0</div></div>
+        <div class="kc y"><div class="kl">Best $/Mile</div><div class="kv" id="kk-r">$0.00</div></div>
+        <div class="kc p"><div class="kl">Team Miles</div><div class="kv" id="kk-m">0</div></div>
+      </div>
+      <div class="lb">
+        <div class="lb-hd">🏆 Dispatcher Rankings <span style="font-size:11px;font-family:var(--mono);color:var(--text3);font-weight:400" id="kpi-wr"></span></div>
+        <div class="lb-th"><div>#</div><div>DISPATCHER</div><div>LOADS</div><div>GROSS</div><div>MILES</div><div>AVG $/MILE</div><div>BONUS</div></div>
+        <div id="kpi-body"></div>
+      </div>
+    </div>
+
+    <!-- OWNER -->
+    <div id="pg-owner" class="hidden">
+      <div class="ph">
+        <div><div class="ph-t">Owner Dashboard</div><div class="ph-s">Full company overview</div></div>
+        <input type="week" id="ow-week" class="inp" onchange="renderOwner()">
+      </div>
+      <div class="kr">
+        <div class="kc"  ><div class="kl">Total Loads</div><div class="kv" id="ow-l">0</div></div>
+        <div class="kc g"><div class="kl">Total Revenue</div><div class="kv" id="ow-g">$0</div></div>
+        <div class="kc y"><div class="kl">Payments Received</div><div class="kv" id="ow-p">$0</div></div>
+        <div class="kc o"><div class="kl">Pending Payment</div><div class="kv" id="ow-pn">$0</div></div>
+      </div>
+      <div style="font-size:16px;font-weight:700;margin-bottom:14px">Companies</div>
+      <div class="cog" id="ow-cog"></div>
+      <div style="font-size:16px;font-weight:700;margin-bottom:14px">Dispatcher Performance</div>
+      <div class="lb">
+        <div class="lb-th"><div>#</div><div>DISPATCHER</div><div>LOADS</div><div>GROSS</div><div>MILES</div><div>AVG $/MILE</div><div>BONUS</div></div>
+        <div id="ow-lb"></div>
+      </div>
+    </div>
+
+    <!-- ADMIN -->
+    <div id="pg-admin" class="hidden">
+      <div class="ph">
+        <div><div class="ph-t">Admin Panel</div><div class="ph-s">Manage users · drivers · companies</div></div>
+        <button class="btn btn-p" onclick="openUserModal()">＋ Add User</button>
+      </div>
+      <div class="ag">
+        <div class="ac">
+          <div class="ach"><div class="act">👥 Platform Users</div></div>
+          <div id="adm-u"></div>
+        </div>
+        <div class="ac">
+          <div class="ach">
+            <div class="act">🚛 Dispatchers & Drivers</div>
+            <button class="btn btn-g btn-sm" onclick="openDriverModal()">＋ Driver</button>
+          </div>
+          <div id="adm-d"></div>
+        </div>
+        <div class="ac">
+          <div class="ach">
+            <div class="act">🏢 Companies</div>
+            <button class="btn btn-g btn-sm" onclick="openCompModal()">＋ Add</button>
+          </div>
+          <div id="adm-c"></div>
+        </div>
+        <div class="ac">
+          <div class="ach"><div class="act">📊 Quick Stats</div></div>
+          <div id="adm-s" style="padding:18px"></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ═══ MODALS ═══ -->
+
+<!-- LOAD MODAL -->
+<div class="ov" id="m-load">
+  <div class="modal">
+    <div class="mhd"><div class="mhd-t" id="m-load-t">Add New Load</div><div class="mcl" onclick="cm('m-load')">×</div></div>
+    <div class="mbd"><div class="g2">
+      <div class="stl">📦 Load Information</div><div></div>
+      <div class="fg"><label>Order ID *</label><input id="fl-oid" placeholder="LD-20250101"></div>
+      <div class="fg"><label>Date</label><input type="date" id="fl-date"></div>
+      <div class="fg"><label>Origin (City, State)</label><input id="fl-ori" placeholder="Chicago, IL"></div>
+      <div class="fg"><label>Destination (City, State)</label><input id="fl-dst" placeholder="Dallas, TX"></div>
+
+      <div class="sep"></div><div class="stl">📏 Rate & Miles</div><div></div>
+      <div class="fg"><label>Miles</label><input type="number" id="fl-mi" placeholder="0" oninput="calcRPM()"></div>
+      <div class="fg"><label>Total Rate ($)</label><input type="number" id="fl-rt" placeholder="0.00" step="0.01" oninput="calcRPM()"></div>
+      <div class="fg"><label>Rate / Mile (auto)</label><input id="fl-rpm" readonly placeholder="$0.00"></div>
+      <div class="fg"><label>Payment Method</label>
+        <select id="fl-pay"><option>Quick Pay</option><option>Regular Pay</option><option>Factoring</option><option>Check</option></select>
+      </div>
+
+      <div class="sep"></div><div class="stl">🏢 Broker & Driver</div><div></div>
+      <div class="fg"><label>Broker Name</label><input id="fl-br" placeholder="Echo Global Logistics"></div>
+      <div class="fg"><label>Driver</label><select id="fl-drv"><option value="">— Select Driver —</option></select></div>
+
+      <div class="sep"></div><div class="stl">💰 Fees & Status</div><div></div>
+      <div class="fg"><label>Broker Fee Amount ($)</label><input type="number" id="fl-bf" placeholder="0.00" step="0.01"></div>
+      <div class="fg"><label>Status</label>
+        <select id="fl-st"><option>Assigned</option><option>Picked Up</option><option>Delivered</option><option>Invoiced</option></select>
+      </div>
+      <div class="trow full"><span class="trow-l">Broker Fee Paid</span><div class="sw" id="sw-bf" onclick="this.classList.toggle('on')"></div></div>
+      <div class="trow full"><span class="trow-l">Load Payment Received (Paid)</span><div class="sw" id="sw-pd" onclick="this.classList.toggle('on')"></div></div>
+      <div class="fg full"><label>Notes</label><textarea id="fl-nt" placeholder="Any additional notes…"></textarea></div>
+    </div></div>
+    <div class="mft">
+      <button class="btn btn-g" onclick="cm('m-load')">Cancel</button>
+      <button class="btn btn-p" onclick="saveLoad()">💾 Save Load</button>
+    </div>
+  </div>
+</div>
+
+<!-- USER MODAL -->
+<div class="ov" id="m-user">
+  <div class="modal sm">
+    <div class="mhd"><div class="mhd-t">Add Platform User</div><div class="mcl" onclick="cm('m-user')">×</div></div>
+    <div class="mbd" style="display:flex;flex-direction:column;gap:14px">
+      <div class="fg"><label>Full Name</label><input id="u-nm" placeholder="John Smith"></div>
+      <div class="fg"><label>Email</label><input type="email" id="u-em" placeholder="john@company.com"></div>
+      <div class="fg"><label>Temporary Password</label><input type="password" id="u-pw" placeholder="Min 6 characters"></div>
+      <div class="fg"><label>Role</label>
+        <select id="u-rl">
+          <option value="dispatcher">Dispatcher</option>
+          <option value="accounting">Accounting / Bookkeeper</option>
+          <option value="manager">Manager</option>
+          <option value="owner">Owner</option>
+          <option value="admin">Admin</option>
+        </select>
+      </div>
+      <div class="fg"><label>Company</label><select id="u-co"><option value="">— None —</option></select></div>
+      <div class="fg"><label>Avatar Color</label>
+        <select id="u-cl">
+          <option value="c0">Blue</option><option value="c1">Green</option><option value="c2">Yellow</option>
+          <option value="c3">Purple</option><option value="c4">Red</option><option value="c5">Cyan</option>
+          <option value="c6">Orange</option><option value="c7">Lime</option>
+        </select>
+      </div>
+    </div>
+    <div class="mft">
+      <button class="btn btn-g" onclick="cm('m-user')">Cancel</button>
+      <button class="btn btn-p" onclick="saveUser()">Create User</button>
+    </div>
+  </div>
+</div>
+
+<!-- COMPANY MODAL -->
+<div class="ov" id="m-co">
+  <div class="modal xs">
+    <div class="mhd"><div class="mhd-t">Add Company</div><div class="mcl" onclick="cm('m-co')">×</div></div>
+    <div class="mbd" style="display:flex;flex-direction:column;gap:14px">
+      <div class="fg"><label>Company Name *</label><input id="co-nm" placeholder="ABC Trucking LLC"></div>
+      <div class="fg"><label>MC Number</label><input id="co-mc" placeholder="MC-123456"></div>
+      <div class="fg"><label>DOT Number</label><input id="co-dt" placeholder="DOT-789012"></div>
+    </div>
+    <div class="mft">
+      <button class="btn btn-g" onclick="cm('m-co')">Cancel</button>
+      <button class="btn btn-p" onclick="saveComp()">Save Company</button>
+    </div>
+  </div>
+</div>
+
+<!-- DRIVER MODAL -->
+<div class="ov" id="m-drv">
+  <div class="modal xs">
+    <div class="mhd"><div class="mhd-t">Add Driver</div><div class="mcl" onclick="cm('m-drv')">×</div></div>
+    <div class="mbd" style="display:flex;flex-direction:column;gap:14px">
+      <div class="fg"><label>Driver Name *</label><input id="dr-nm" placeholder="Mike Johnson"></div>
+      <div class="fg"><label>Phone</label><input id="dr-ph" placeholder="+1 555 000 0000"></div>
+      <div class="fg"><label>Company</label><select id="dr-co"><option value="">— None —</option></select></div>
+      <div class="fg"><label>Assigned Dispatcher</label><select id="dr-dp"><option value="">— None —</option></select></div>
+    </div>
+    <div class="mft">
+      <button class="btn btn-g" onclick="cm('m-drv')">Cancel</button>
+      <button class="btn btn-p" onclick="saveDrv()">Save Driver</button>
+    </div>
+  </div>
+</div>
+
+<!-- DETAIL MODAL -->
+<div class="ov" id="m-det">
+  <div class="modal sm">
+    <div class="mhd"><div class="mhd-t" id="m-det-t">Load Details</div><div class="mcl" onclick="cm('m-det')">×</div></div>
+    <div class="mbd" id="m-det-b"></div>
+    <div class="mft"><button class="btn btn-g" onclick="cm('m-det')">Close</button></div>
+  </div>
+</div>
+
+<script>
+/* ── STATE ── */
+let CU,CP,ROLE,LOADS=[],USERS=[],DRIVERS=[],COMPANIES=[],editId=null,unsub=null;
+let accTab='pending',accSrch='',dSrch='',dStF='';
+
+/* ── UTILS ── */
+const CW=()=>{const n=new Date(),d=new Date(Date.UTC(n.getFullYear(),n.getMonth(),n.getDate())),dy=d.getUTCDay()||7;d.setUTCDate(d.getUTCDate()+4-dy);const yr=new Date(Date.UTC(d.getUTCFullYear(),0,1)),wk=Math.ceil((((d-yr)/86400000)+1)/7);return `${d.getUTCFullYear()}-W${String(wk).padStart(2,'0')}`};
+let curW=CW();
+
+function wRange(ws){const[y,w]=ws.split('-W'),jan4=new Date(+y,0,4),mo=new Date(jan4);mo.setDate(jan4.getDate()-((jan4.getDay()+6)%7)+(parseInt(w)-1)*7);const su=new Date(mo);su.setDate(mo.getDate()+6);return{start:mo,end:su}}
+function inW(ds,ws){if(!ds||!ws)return false;const d=new Date(ds+'T00:00:00'),{start,end}=wRange(ws);return d>=start&&d<=end}
+function fmt(n){return(+n||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}
+function fK(n){return n>=1000?'$'+(n/1000).toFixed(1)+'k':'$'+fmt(n)}
+function avL(n){if(!n)return'?';return n.trim().split(' ').map(w=>w[0]||'').join('').toUpperCase().slice(0,2)}
+function wLbl(ws){try{const{start,end}=wRange(ws);return`${start.toLocaleDateString('en-US',{month:'short',day:'numeric'})} – ${end.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}`}catch{return ws}}
+function sC(s){const m={assigned:'assigned','picked up':'picked',pickedup:'picked',delivered:'delivered',invoiced:'invoiced'};return m[(s||'').toLowerCase().replace(' ','')]||'assigned'}
+function swV(id){return document.getElementById(id)?.classList.contains('on')}
+function setSw(id,v){document.getElementById(id)?.classList.toggle('on',!!v)}
+function cm(id){document.getElementById(id)?.classList.remove('open');if(id==='m-load')editId=null}
+function om(id){document.getElementById(id)?.classList.add('open')}
+function calcRPM(){const m=parseFloat(document.getElementById('fl-mi')?.value)||0,r=parseFloat(document.getElementById('fl-rt')?.value)||0,el=document.getElementById('fl-rpm');if(el)el.value=(m>0&&r>0)?'$'+(r/m).toFixed(2):''}
+function escQ(s){return(s||'').replace(/"/g,'&quot;')}
+function notify(msg,t='ok'){const el=document.createElement('div');el.className=`nf ${t}`;el.innerHTML=`<span>${t==='ok'?'✅':t==='err'?'❌':'ℹ️'}</span>${msg}`;document.body.appendChild(el);setTimeout(()=>el.remove(),4000)}
+document.querySelectorAll('.ov').forEach(o=>o.addEventListener('click',e=>{if(e.target===o)o.classList.remove('open')}));
+
+/* ── AUTH ── */
+async function doLogin(){
+  const e=document.getElementById('li-e').value.trim(),p=document.getElementById('li-p').value,err=document.getElementById('li-err');
+  err.style.display='none';
+  if(!e||!p){err.textContent='Enter email and password.';err.style.display='block';return}
+  try{await window._fb.signInWithEmailAndPassword(window._auth,e,p)}
+  catch{err.textContent='Incorrect email or password.';err.style.display='block'}
+}
+async function doLogout(){if(unsub)unsub();await window._fb.signOut(window._auth)}
+['li-e','li-p'].forEach(id=>document.getElementById(id)?.addEventListener('keydown',e=>{if(e.key==='Enter')doLogin()}));
+
+window.addEventListener('load',()=>{
+  window._fb.onAuthStateChanged(window._auth,async user=>{
+    document.getElementById('loading').style.display='none';
+    if(user){await boot(user)}
+    else{document.getElementById('lp').style.display='flex';document.getElementById('app').classList.remove('show')}
+  });
+});
+
+/* ── BOOT ── */
+async function boot(user){
+  CU=user;
+  document.getElementById('lp').style.display='none';
+  document.getElementById('app').classList.add('show');
+  const{getDocs,collection,query,where}=window._fb;
+  const snap=await getDocs(query(collection(window._db,'users'),where('email','==',user.email)));
+  CP=snap.empty?{name:user.email,role:'dispatcher',color:'c0'}:{id:snap.docs[0].id,...snap.docs[0].data()};
+  ROLE=CP.role||'dispatcher';
+  const av=document.getElementById('tb-av');
+  av.textContent=avL(CP.name);av.className=`av ${CP.color||'c0'}`;
+  document.getElementById('tb-un').textContent=CP.name||user.email;
+  document.getElementById('tb-ur').textContent=ROLE.toUpperCase();
+  buildNav();await loadMeta();subLoads();
+  const def={dispatcher:'dispatcher',accounting:'accounting',manager:'kpi',owner:'owner',admin:'admin'};
+  showPg(def[ROLE]||'dispatcher');
+  ['d-week','acc-week','kpi-week','ow-week'].forEach(id=>{const el=document.getElementById(id);if(el)el.value=curW});
+}
+
+function buildNav(){
+  const maps={
+    dispatcher:[{id:'dispatcher',l:'📋 My Loads'},{id:'kpi',l:'📊 Leaderboard'}],
+    accounting:[{id:'accounting',l:'💰 Accounting'},{id:'kpi',l:'📊 KPI'}],
+    manager:[{id:'kpi',l:'📊 KPI'},{id:'accounting',l:'💰 Accounting'},{id:'owner',l:'🏠 Dashboard'}],
+    owner:[{id:'owner',l:'🏠 Dashboard'},{id:'kpi',l:'📊 KPI'},{id:'accounting',l:'💰 Accounting'}],
+    admin:[{id:'dispatcher',l:'📋 Loads'},{id:'accounting',l:'💰 Accounting'},{id:'kpi',l:'📊 KPI'},{id:'owner',l:'🏠 Owner'},{id:'admin',l:'⚙️ Admin'}],
+  };
+  document.getElementById('tb-nav').innerHTML=(maps[ROLE]||maps.dispatcher).map(i=>`<div class="tni" data-pg="${i.id}" onclick="showPg('${i.id}')">${i.l}</div>`).join('');
+}
+
+/* ── META ── */
+async function loadMeta(){
+  const{getDocs,collection}=window._fb,db=window._db;
+  const[us,ds,cs]=await Promise.all([getDocs(collection(db,'users')),getDocs(collection(db,'drivers')),getDocs(collection(db,'companies'))]);
+  USERS=us.docs.map(d=>({id:d.id,...d.data()}));
+  DRIVERS=ds.docs.map(d=>({id:d.id,...d.data()}));
+  COMPANIES=cs.docs.map(d=>({id:d.id,...d.data()}));
+  const sel=document.getElementById('acc-df');
+  if(sel){const disps=USERS.filter(u=>u.role==='dispatcher');sel.innerHTML=`<option value="">All Dispatchers</option>`+disps.map(d=>`<option value="${d.email}">${d.name||d.email}</option>`).join('')}
+}
+
+/* ── REALTIME LOADS ── */
+function subLoads(){
+  if(unsub)unsub();
+  const{onSnapshot,collection,query,orderBy,where}=window._fb,db=window._db;
+  const q=ROLE==='dispatcher'
+    ?query(collection(db,'loads'),where('dispEmail','==',CU.email),orderBy('createdAt','desc'))
+    :query(collection(db,'loads'),orderBy('createdAt','desc'));
+  unsub=onSnapshot(q,snap=>{LOADS=snap.docs.map(d=>({id:d.id,...d.data()}));renderCur()});
+}
+
+/* ── ROUTING ── */
+function showPg(pg){
+  document.querySelectorAll('[id^="pg-"]').forEach(e=>e.classList.add('hidden'));
+  document.querySelectorAll('.tni').forEach(e=>e.classList.remove('on'));
+  document.getElementById(`pg-${pg}`)?.classList.remove('hidden');
+  document.querySelector(`[data-pg="${pg}"]`)?.classList.add('on');
+  renderPg(pg);
+}
+function renderCur(){const v=document.querySelector('[id^="pg-"]:not(.hidden)');if(v)renderPg(v.id.replace('pg-',''))}
+function renderPg(pg){
+  if(pg==='dispatcher')renderD();
+  if(pg==='accounting')renderAcc();
+  if(pg==='kpi')renderKPI();
+  if(pg==='owner')renderOwner();
+  if(pg==='admin')renderAdmin();
+}
+
+/* ── DISPATCHER ── */
+function renderD(){
+  const week=document.getElementById('d-week')?.value||curW;
+  let loads=LOADS.filter(l=>l.dispEmail===CU.email&&inW(l.date,week));
+  document.getElementById('d-wlbl').textContent=wLbl(week);
+  const gross=loads.reduce((s,l)=>s+(+l.rate||0),0),miles=loads.reduce((s,l)=>s+(+l.miles||0),0);
+  document.getElementById('dk-l').textContent=loads.length;
+  document.getElementById('dk-g').textContent=fK(gross);
+  document.getElementById('dk-r').textContent=miles>0?'$'+(gross/miles).toFixed(2):'$0.00';
+  document.getElementById('dk-m').textContent=miles.toLocaleString();
+  if(dSrch){const q=dSrch.toLowerCase();loads=loads.filter(l=>(l.orderId||'').toLowerCase().includes(q)||(l.broker||'').toLowerCase().includes(q))}
+  if(dStF)loads=loads.filter(l=>l.status===dStF);
+  document.getElementById('d-cnt').textContent=`${loads.length} load${loads.length!==1?'s':''}`;
+  renderTbl(loads,'d-tb',false);
+}
+
+function renderTbl(loads,tbid,showD){
+  const tb=document.getElementById(tbid);
+  if(!loads.length){tb.innerHTML=`<tr><td colspan="15"><div class="em"><div class="e">📋</div><p>No loads found.</p></div></td></tr>`;return}
+  tb.innerHTML=loads.map(l=>{
+    const rpm=(l.miles&&l.rate)?(l.rate/l.miles).toFixed(2):'—',sc=sC(l.status);
+    const dc=showD?`<td style="color:var(--a2);font-size:12px">${l.dispName||'—'}</td>`:'';
+    return`<tr onclick="openDet('${l.id}')">
+      <td class="bold">${l.orderId||'—'}</td>
+      ${dc}
+      <td>${l.origin||'—'} → ${l.dest||'—'}</td>
+      <td>${l.driver||'—'}</td>
+      <td>${l.broker||'—'}</td>
+      <td style="font-family:var(--mono)">${(+l.miles||0).toLocaleString()}</td>
+      <td style="font-family:var(--mono);color:var(--text)">$${fmt(+l.rate||0)}</td>
+      <td style="font-family:var(--mono);color:var(--a2)">$${rpm}</td>
+      <td style="font-size:11px;color:var(--text3)">${l.payMethod||'—'}</td>
+      <td><span class="ft ${l.bfPaid?'yes':'no'}">${l.brokerFee?'$'+fmt(+l.brokerFee):''} ${l.bfPaid?'✓':'✗'}</span></td>
+      <td><span class="pill ${sc}">${l.status||'Assigned'}</span></td>
+      <td><button class="pb ${l.paid?'paid':'unpaid'}" onclick="tgPaid(event,'${l.id}',${!l.paid})">${l.paid?'✓ PAID':'✗ UNPAID'}</button></td>
+      <td style="color:var(--text3);font-size:11px">${l.date||'—'}</td>
+      <td><div class="nc">${l.notes||'—'}</div></td>
+      <td><div class="ab">
+        <button class="btn btn-g btn-sm" onclick="editLoad(event,'${l.id}')">✏️</button>
+        <button class="btn btn-d btn-sm" onclick="delLoad(event,'${l.id}')">🗑</button>
+      </div></td>
+    </tr>`;
+  }).join('');
+}
+
+/* ── LOAD MODAL ── */
+function openLoadModal(){
+  editId=null;document.getElementById('m-load-t').textContent='Add New Load';
+  ['fl-oid','fl-ori','fl-dst','fl-mi','fl-rt','fl-rpm','fl-br','fl-nt','fl-bf'].forEach(id=>{const e=document.getElementById(id);if(e)e.value=''});
+  document.getElementById('fl-date').value=new Date().toISOString().split('T')[0];
+  document.getElementById('fl-st').value='Assigned';
+  document.getElementById('fl-pay').value='Quick Pay';
+  setSw('sw-bf',false);setSw('sw-pd',false);fillDrvSel();om('m-load');
+}
+function editLoad(e,id){
+  e.stopPropagation();const l=LOADS.find(x=>x.id===id);if(!l)return;editId=id;
+  document.getElementById('m-load-t').textContent='Edit Load';
+  document.getElementById('fl-oid').value=l.orderId||'';
+  document.getElementById('fl-date').value=l.date||'';
+  document.getElementById('fl-ori').value=l.origin||'';
+  document.getElementById('fl-dst').value=l.dest||'';
+  document.getElementById('fl-mi').value=l.miles||'';
+  document.getElementById('fl-rt').value=l.rate||'';
+  document.getElementById('fl-br').value=l.broker||'';
+  document.getElementById('fl-bf').value=l.brokerFee||'';
+  document.getElementById('fl-nt').value=l.notes||'';
+  document.getElementById('fl-st').value=l.status||'Assigned';
+  document.getElementById('fl-pay').value=l.payMethod||'Quick Pay';
+  setSw('sw-bf',!!l.bfPaid);setSw('sw-pd',!!l.paid);
+  fillDrvSel(l.driver);calcRPM();om('m-load');
+}
+function fillDrvSel(sel=''){
+  const el=document.getElementById('fl-drv');if(!el)return;
+  const drvs=ROLE==='dispatcher'?DRIVERS.filter(d=>d.dispatcherEmail===CU.email):DRIVERS;
+  el.innerHTML=`<option value="">— Select Driver —</option>`+drvs.map(d=>`<option value="${d.name}"${d.name===sel?' selected':''}>${d.name}${d.company?' ('+d.company+')':''}</option>`).join('');
+}
+async function saveLoad(){
+  const oid=document.getElementById('fl-oid').value.trim();
+  if(!oid){notify('Order ID is required','err');return}
+  const miles=parseFloat(document.getElementById('fl-mi').value)||0,rate=parseFloat(document.getElementById('fl-rt').value)||0;
+  const data={orderId:oid,date:document.getElementById('fl-date').value,origin:document.getElementById('fl-ori').value.trim(),dest:document.getElementById('fl-dst').value.trim(),
+    miles,rate,ratePerMile:miles>0?rate/miles:0,broker:document.getElementById('fl-br').value.trim(),
+    brokerFee:parseFloat(document.getElementById('fl-bf').value)||0,bfPaid:swV('sw-bf'),
+    payMethod:document.getElementById('fl-pay').value,status:document.getElementById('fl-st').value,
+    paid:swV('sw-pd'),driver:document.getElementById('fl-drv').value,notes:document.getElementById('fl-nt').value.trim(),
+    dispEmail:CU.email,dispName:CP.name||CU.email,company:CP.company||'',week:document.getElementById('d-week')?.value||curW};
+  const{addDoc,updateDoc,doc,collection,serverTimestamp}=window._fb,db=window._db;
+  try{
+    if(editId){await updateDoc(doc(db,'loads',editId),{...data,updatedAt:serverTimestamp()});notify('Load updated ✓')}
+    else{await addDoc(collection(db,'loads'),{...data,createdAt:serverTimestamp()});notify('Load added ✓')}
+    cm('m-load');
+  }catch(e){notify('Error: '+e.message,'err')}
+}
+async function tgPaid(e,id,v){e.stopPropagation();const{updateDoc,doc}=window._fb;await updateDoc(doc(window._db,'loads',id),{paid:v});notify(v?'Marked as PAID ✓':'Marked as UNPAID')}
+async function delLoad(e,id){e.stopPropagation();if(!confirm('Delete this load?'))return;const{deleteDoc,doc}=window._fb;await deleteDoc(doc(window._db,'loads',id));notify('Load deleted','inf')}
+
+/* ── ACCOUNTING ── */
+function setAccTab(k,el){accTab=k;document.querySelectorAll('.tabs .tab').forEach(t=>t.classList.remove('on'));el.classList.add('on');document.getElementById('acc-tt').textContent={pending:'Pending Payment',paid:'Paid Loads ✓',all:'All Loads'}[k];renderAcc()}
+function renderAcc(){
+  const week=document.getElementById('acc-week')?.value||curW,dispF=document.getElementById('acc-df')?.value||'';
+  let loads=LOADS.filter(l=>inW(l.date,week));
+  if(dispF)loads=loads.filter(l=>l.dispEmail===dispF);
+  document.getElementById('acc-np').textContent=loads.filter(l=>!l.paid).length;
+  document.getElementById('acc-pp').textContent=loads.filter(l=>l.paid).length;
+  let fil=accTab==='pending'?loads.filter(l=>!l.paid):accTab==='paid'?loads.filter(l=>l.paid):loads;
+  if(accSrch){const q=accSrch.toLowerCase();fil=fil.filter(l=>(l.orderId||'').toLowerCase().includes(q)||(l.broker||'').toLowerCase().includes(q)||(l.dispName||'').toLowerCase().includes(q))}
+  document.getElementById('acc-cnt').textContent=`${fil.length} load${fil.length!==1?'s':''}`;
+  renderAccTbl(fil);
+}
+function renderAccTbl(loads){
+  const tb=document.getElementById('acc-tb');
+  if(!loads.length){tb.innerHTML=`<tr><td colspan="13"><div class="em"><div class="e">💰</div><p>No loads for this filter.</p></div></td></tr>`;return}
+  tb.innerHTML=loads.map(l=>{
+    const rpm=(l.miles&&l.rate)?(l.rate/l.miles).toFixed(2):'—',sc=sC(l.status);
+    return`<tr>
+      <td class="bold">${l.orderId||'—'}</td>
+      <td style="color:var(--a2);font-size:12px">${l.dispName||'—'}</td>
+      <td>${l.driver||'—'}</td>
+      <td>${l.origin||'—'} → ${l.dest||'—'}</td>
+      <td>${l.broker||'—'}</td>
+      <td style="font-family:var(--mono)">$${fmt(+l.rate||0)}</td>
+      <td style="font-family:var(--mono);color:var(--a2)">$${rpm}</td>
+      <td style="font-size:11px;color:var(--text3)">${l.payMethod||'—'}</td>
+      <td><span class="ft ${l.bfPaid?'yes':'no'}">${l.brokerFee?'$'+fmt(+l.brokerFee):''} ${l.bfPaid?'✓':'✗'}</span></td>
+      <td><span class="pill ${sc}">${l.status||'Assigned'}</span></td>
+      <td><button class="pb ${l.paid?'paid':'unpaid'}" onclick="accTP('${l.id}',${!l.paid})">${l.paid?'✓ PAID':'✗ UNPAID'}</button></td>
+      <td style="color:var(--text3);font-size:11px">${l.date||'—'}</td>
+      <td><input class="ai" placeholder="Add comment…" value="${escQ(l.accComment||'')}" onblur="saveAccC('${l.id}',this.value)" onclick="event.stopPropagation()"></td>
+    </tr>`;
+  }).join('');
+}
+async function accTP(id,v){const{updateDoc,doc}=window._fb;await updateDoc(doc(window._db,'loads',id),{paid:v});notify(v?'✓ Moved to Paid':'Moved to Pending')}
+async function saveAccC(id,v){const{updateDoc,doc}=window._fb;await updateDoc(doc(window._db,'loads',id),{accComment:v})}
+
+/* ── KPI ── */
+function renderKPI(){
+  const week=document.getElementById('kpi-week')?.value||curW;
+  document.getElementById('kpi-wr').textContent=wLbl(week);
+  const loads=LOADS.filter(l=>inW(l.date,week));
+  const stats=USERS.filter(u=>u.role==='dispatcher').map(d=>{
+    const dl=loads.filter(l=>l.dispEmail===d.email);
+    const g=dl.reduce((s,l)=>s+(+l.rate||0),0),m=dl.reduce((s,l)=>s+(+l.miles||0),0);
+    return{...d,loads:dl.length,gross:g,miles:m,rpm:m>0?g/m:0};
+  }).sort((a,b)=>b.gross-a.gross);
+  const tG=loads.reduce((s,l)=>s+(+l.rate||0),0),tM=loads.reduce((s,l)=>s+(+l.miles||0),0);
+  const bRPM=stats.length?Math.max(...stats.map(s=>s.rpm)):0;
+  document.getElementById('kk-l').textContent=loads.length;
+  document.getElementById('kk-g').textContent=fK(tG);
+  document.getElementById('kk-r').textContent='$'+(bRPM||0).toFixed(2);
+  document.getElementById('kk-m').textContent=tM.toLocaleString();
+  renderLB(stats,'kpi-body',bRPM);
+}
+function renderLB(stats,cid,bRPM){
+  const el=document.getElementById(cid);if(!el)return;
+  if(!stats.length){el.innerHTML=`<div class="em"><div class="e">📊</div><p>No data for this week.</p></div>`;return}
+  const maxG=stats[0]?.gross||1,gW=stats.find(s=>s.gross>0),eW=[...stats].sort((a,b)=>b.rpm-a.rpm).find(s=>s.rpm>0);
+  const rc=['g1','g2','g3'],rr=['r1','r2','r3'];
+  el.innerHTML=stats.map((s,i)=>{
+    const isG=gW&&s.email===gW.email&&s.gross>0,isE=eW&&s.email===eW.email&&s.rpm>0&&!isG;
+    const bTag=isG?`<span class="bonus win">🏆 Gross Winner</span>`:isE?`<span class="bonus eff">⚡ Efficiency</span>`:`<span class="bonus none">—</span>`;
+    return`<div class="lb-row ${rr[i]||''}">
+      <div><span class="rk ${rc[i]||''}">${i+1}</span></div>
+      <div>
+        <div class="lb-n">${s.name||s.email}</div>
+        <div class="lb-c">${s.company||'Dispatcher'}</div>
+        <div class="bw"><div class="bf" style="width:${maxG>0?(s.gross/maxG*100):0}%;background:${i===0?'var(--yellow)':'var(--accent)'}"></div></div>
+      </div>
+      <div><span class="lbm">${s.loads}</span></div>
+      <div><span class="lbm gn">$${fmt(s.gross)}</span></div>
+      <div><span class="lbm">${s.miles.toLocaleString()}</span></div>
+      <div><span class="lbm hi">${s.rpm>0?'$'+s.rpm.toFixed(2):'—'}</span></div>
+      <div>${bTag}</div>
+    </div>`;
+  }).join('');
+}
+
+/* ── OWNER ── */
+function renderOwner(){
+  const week=document.getElementById('ow-week')?.value||curW,loads=LOADS.filter(l=>inW(l.date,week));
+  const g=loads.reduce((s,l)=>s+(+l.rate||0),0),pa=loads.filter(l=>l.paid).reduce((s,l)=>s+(+l.rate||0),0);
+  document.getElementById('ow-l').textContent=loads.length;
+  document.getElementById('ow-g').textContent=fK(g);
+  document.getElementById('ow-p').textContent=fK(pa);
+  document.getElementById('ow-pn').textContent=fK(g-pa);
+  const cols=['c0','c1','c2','c3','c4','c5'],cog=document.getElementById('ow-cog');
+  cog.innerHTML=COMPANIES.length?COMPANIES.map((co,i)=>{
+    const cl=loads.filter(l=>l.company===co.id||l.company===co.name);
+    const cg=cl.reduce((s,l)=>s+(+l.rate||0),0),cp=cl.filter(l=>l.paid).reduce((s,l)=>s+(+l.rate||0),0);
+    return`<div class="coc" style="border-left-color:var(--${cols[i%6]})">
+      <div class="con" style="color:var(--${cols[i%6]})">${co.name}</div>
+      <div class="cos">
+        <div class="cos-i"><div class="cos-l">Loads</div><div class="cos-v">${cl.length}</div></div>
+        <div class="cos-i"><div class="cos-l">Gross</div><div class="cos-v">${fK(cg)}</div></div>
+        <div class="cos-i"><div class="cos-l">Paid</div><div class="cos-v" style="color:var(--green)">${fK(cp)}</div></div>
+        <div class="cos-i"><div class="cos-l">Pending</div><div class="cos-v" style="color:var(--red)">${fK(cg-cp)}</div></div>
+      </div>
+    </div>`;
+  }).join(''):`<div class="em" style="grid-column:1/-1"><div class="e">🏢</div><p>No companies yet. Add them in Admin.</p></div>`;
+  const stats=USERS.filter(u=>u.role==='dispatcher').map(d=>{
+    const dl=loads.filter(l=>l.dispEmail===d.email),g2=dl.reduce((s,l)=>s+(+l.rate||0),0),m=dl.reduce((s,l)=>s+(+l.miles||0),0);
+    return{...d,loads:dl.length,gross:g2,miles:m,rpm:m>0?g2/m:0};
+  }).sort((a,b)=>b.gross-a.gross);
+  renderLB(stats,'ow-lb',stats.length?Math.max(...stats.map(s=>s.rpm)):0);
+}
+
+/* ── ADMIN ── */
+function renderAdmin(){
+  document.getElementById('adm-u').innerHTML=USERS.length?USERS.map(u=>`<div class="ur"><div class="ua ${u.color||'c0'}">${avL(u.name)}</div><div><div class="un">${u.name||'—'}</div><div class="ue">${u.email||'—'}</div></div><span class="rt ${u.role||'dispatcher'}">${u.role||'dispatcher'}</span></div>`).join(''):`<div class="em" style="padding:30px"><div class="e">👤</div><p>No users yet.</p></div>`;
+  const disps=USERS.filter(u=>u.role==='dispatcher');
+  document.getElementById('adm-d').innerHTML=disps.length?disps.map(d=>{
+    const drs=DRIVERS.filter(dr=>dr.dispatcherEmail===d.email);
+    return`<div class="ur" style="flex-direction:column;align-items:flex-start;gap:6px">
+      <div style="display:flex;align-items:center;gap:10px;width:100%"><div class="ua ${d.color||'c0'}">${avL(d.name)}</div><div><div class="un">${d.name}</div><div class="ue">${d.email}</div></div></div>
+      <div style="padding-left:44px">${drs.length?drs.map(dr=>`<div style="font-size:11px;color:var(--text3);font-family:var(--mono);padding:2px 0">🚛 ${dr.name}${dr.phone?' · '+dr.phone:''}</div>`).join(''):'<div style="font-size:11px;color:var(--text3);font-style:italic">No drivers assigned</div>'}</div>
+    </div>`;
+  }).join(''):`<div class="em" style="padding:30px"><div class="e">🚛</div><p>No dispatchers.</p></div>`;
+  document.getElementById('adm-c').innerHTML=COMPANIES.length?COMPANIES.map(co=>`<div class="ur"><div style="font-size:20px">🏢</div><div><div class="un">${co.name}</div><div class="ue">MC: ${co.mc||'—'} · DOT: ${co.dot||'—'}</div></div></div>`).join(''):`<div class="em" style="padding:30px"><div class="e">🏢</div><p>No companies.</p></div>`;
+  document.getElementById('adm-s').innerHTML=`<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+    <div class="cos-i"><div class="cos-l">Total Users</div><div class="cos-v">${USERS.length}</div></div>
+    <div class="cos-i"><div class="cos-l">Dispatchers</div><div class="cos-v">${USERS.filter(u=>u.role==='dispatcher').length}</div></div>
+    <div class="cos-i"><div class="cos-l">Drivers</div><div class="cos-v">${DRIVERS.length}</div></div>
+    <div class="cos-i"><div class="cos-l">Companies</div><div class="cos-v">${COMPANIES.length}</div></div>
+    <div class="cos-i"><div class="cos-l">Total Loads</div><div class="cos-v">${LOADS.length}</div></div>
+    <div class="cos-i"><div class="cos-l">Paid Loads</div><div class="cos-v" style="color:var(--green)">${LOADS.filter(l=>l.paid).length}</div></div>
+  </div>`;
+}
+
+/* ── ADMIN MODALS ── */
+function openUserModal(){
+  ['u-nm','u-em','u-pw'].forEach(id=>{const e=document.getElementById(id);if(e)e.value=''});
+  document.getElementById('u-co').innerHTML=`<option value="">— None —</option>`+COMPANIES.map(c=>`<option value="${c.name}">${c.name}</option>`).join('');
+  om('m-user');
+}
+async function saveUser(){
+  const nm=document.getElementById('u-nm').value.trim(),em=document.getElementById('u-em').value.trim(),pw=document.getElementById('u-pw').value;
+  if(!nm||!em){notify('Name and email required','err');return}
+  const{addDoc,collection}=window._fb;
+  try{
+    await addDoc(collection(window._db,'users'),{name:nm,email:em,role:document.getElementById('u-rl').value,company:document.getElementById('u-co').value,color:document.getElementById('u-cl').value,createdAt:new Date().toISOString()});
+    notify(`Profile saved. ⚠️ Also create "${em}" in Firebase Console → Authentication → Add User (password: ${pw||'set manually'})`, 'inf');
+    await loadMeta();renderAdmin();cm('m-user');
+  }catch(e){notify('Error: '+e.message,'err')}
+}
+function openCompModal(){['co-nm','co-mc','co-dt'].forEach(id=>{const e=document.getElementById(id);if(e)e.value=''});om('m-co')}
+async function saveComp(){
+  const nm=document.getElementById('co-nm').value.trim();if(!nm){notify('Name required','err');return}
+  const{addDoc,collection}=window._fb;
+  await addDoc(collection(window._db,'companies'),{name:nm,mc:document.getElementById('co-mc').value.trim(),dot:document.getElementById('co-dt').value.trim()});
+  notify('Company added ✓');await loadMeta();renderAdmin();cm('m-co');
+}
+function openDriverModal(){
+  ['dr-nm','dr-ph'].forEach(id=>{const e=document.getElementById(id);if(e)e.value=''});
+  document.getElementById('dr-co').innerHTML=`<option value="">— None —</option>`+COMPANIES.map(c=>`<option value="${c.name}">${c.name}</option>`).join('');
+  document.getElementById('dr-dp').innerHTML=`<option value="">— None —</option>`+USERS.filter(u=>u.role==='dispatcher').map(d=>`<option value="${d.email}">${d.name||d.email}</option>`).join('');
+  om('m-drv');
+}
+async function saveDrv(){
+  const nm=document.getElementById('dr-nm').value.trim();if(!nm){notify('Driver name required','err');return}
+  const{addDoc,collection}=window._fb;
+  await addDoc(collection(window._db,'drivers'),{name:nm,phone:document.getElementById('dr-ph').value.trim(),company:document.getElementById('dr-co').value,dispatcherEmail:document.getElementById('dr-dp').value});
+  notify('Driver added ✓');await loadMeta();renderAdmin();cm('m-drv');
+}
+
+/* ── DETAIL MODAL ── */
+function openDet(id){
+  const l=LOADS.find(x=>x.id===id);if(!l)return;
+  const rpm=(l.miles&&l.rate)?(l.rate/l.miles).toFixed(2):'—';
+  document.getElementById('m-det-t').textContent=`Load: ${l.orderId||'?'}`;
+  document.getElementById('m-det-b').innerHTML=`
+    <div class="dg">
+      <div class="di"><div class="dl">Order ID</div><div class="dv" style="font-family:var(--mono);font-weight:700;font-size:16px">${l.orderId||'—'}</div></div>
+      <div class="di"><div class="dl">Date</div><div class="dv">${l.date||'—'}</div></div>
+      <div class="di"><div class="dl">Origin</div><div class="dv">${l.origin||'—'}</div></div>
+      <div class="di"><div class="dl">Destination</div><div class="dv">${l.dest||'—'}</div></div>
+      <div class="di"><div class="dl">Driver</div><div class="dv">${l.driver||'—'}</div></div>
+      <div class="di"><div class="dl">Broker</div><div class="dv">${l.broker||'—'}</div></div>
+      <div class="di"><div class="dl">Miles</div><div class="dv" style="font-family:var(--mono)">${(+l.miles||0).toLocaleString()}</div></div>
+      <div class="di"><div class="dl">Total Rate</div><div class="dv" style="font-family:var(--mono);color:var(--green);font-size:20px;font-weight:800">$${fmt(+l.rate||0)}</div></div>
+      <div class="di"><div class="dl">Rate / Mile</div><div class="dv" style="font-family:var(--mono);color:var(--a2);font-weight:700">$${rpm}</div></div>
+      <div class="di"><div class="dl">Pay Method</div><div class="dv">${l.payMethod||'—'}</div></div>
+      <div class="di"><div class="dl">Broker Fee</div><div class="dv" style="font-family:var(--mono)">${l.brokerFee?'$'+fmt(+l.brokerFee):'—'} <span style="color:${l.bfPaid?'var(--green)':'var(--red)'}">${l.bfPaid?'(Paid)':'(Unpaid)'}</span></div></div>
+      <div class="di"><div class="dl">Status</div><div class="dv"><span class="pill ${sC(l.status)}">${l.status||'Assigned'}</span></div></div>
+      <div class="di"><div class="dl">Payment</div><div class="dv" style="color:${l.paid?'var(--green)':'var(--red)'}">● ${l.paid?'PAID':'UNPAID'}</div></div>
+      <div class="di"><div class="dl">Dispatcher</div><div class="dv">${l.dispName||'—'}</div></div>
+    </div>
+    ${l.notes?`<div class="cb">${l.notes}</div>`:''}
+    ${l.accComment?`<div class="cb acc">💬 Accounting: ${l.accComment}</div>`:''}
+  `;
+  om('m-det');
+}
+</script>
+</body>
+</html>
